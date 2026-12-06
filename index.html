@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Task 1 Counter</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet" />
+  <style>
+    /* Strict Courier Prime font across every element and custom palette tokens */
+    :root {
+      --bg-black: #090909;
+      --surface-black: #121212;
+      --surface-elevated: #191919;
+      --crimson: #b20000;
+      --crimson-bright: #d40000;
+      --crimson-dark: #5c0000;
+      --gold: #d4af37;
+      --gold-bright: #f2cf5b;
+      --white: #ffffff;
+      --muted-white: rgba(255, 255, 255, 0.72);
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      font-family: 'Courier Prime', 'Courier New', Courier, monospace;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      background-color: var(--bg-black);
+      color: var(--white);
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(6px, 1.4vmin, 16px);
+    }
+
+    /* 16:9 Widescreen Stage Container: maintains 16/9 proportions when space allows,
+       while smoothly adapting on narrow or short viewports without clipping */
+    .widget-shell {
+      width: 100%;
+      max-width: min(1280px, calc((100vh - 28px) * (16 / 9)));
+      aspect-ratio: 16 / 9;
+      max-height: 100%;
+      background: var(--surface-black);
+      border: 2px solid var(--gold);
+      border-radius: 16px;
+      padding: clamp(12px, 2vmin, 24px) clamp(14px, 2.4vmin, 28px);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(178, 0, 0, 0.45);
+      user-select: none;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1.05fr) minmax(0, 1fr) auto;
+      gap: clamp(8px, 1.4vmin, 16px);
+    }
+
+    /* Fallback for short or narrow embed containers so content never clips */
+    @media (max-width: 760px), (max-height: 460px) {
+      .widget-shell {
+        aspect-ratio: auto;
+        max-width: 100%;
+        max-height: none;
+        grid-template-rows: auto auto auto auto;
+      }
+    }
+
+    /* Header Bar */
+    .widget-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: clamp(6px, 1vmin, 10px);
+      border-bottom: 2px solid var(--crimson);
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-badge {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      background: var(--crimson);
+      border: 2px solid var(--gold);
+      transform: rotate(45deg);
+      flex-shrink: 0;
+    }
+
+    .widget-title {
+      margin: 0;
+      font-size: clamp(1.15rem, 2.5vmin, 1.95rem);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--white);
+      text-transform: uppercase;
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      font-family: 'Courier Prime', monospace;
+      font-weight: 700;
+      font-size: clamp(0.74rem, 1.35vmin, 0.88rem);
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      border-radius: 10px;
+      padding: clamp(6px, 0.9vmin, 9px) clamp(10px, 1.4vmin, 14px);
+      cursor: pointer;
+      transition: transform 120ms ease, background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+      border: 2px solid var(--gold);
+      background: var(--surface-elevated);
+      color: var(--white);
+    }
+
+    .btn:hover {
+      background: #242424;
+      border-color: var(--gold-bright);
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn:focus-visible {
+      outline: 3px solid var(--gold-bright);
+      outline-offset: 2px;
+    }
+
+    .btn-timer-toggle.active {
+      background: var(--crimson);
+      border-color: var(--gold-bright);
+      color: var(--white);
+    }
+
+    .btn-reset-all {
+      background: var(--crimson-dark);
+      border-color: var(--crimson);
+      color: var(--white);
+    }
+
+    .btn-reset-all:hover {
+      background: var(--crimson);
+      border-color: var(--gold);
+    }
+
+    /* Top Stage: "Now Asking" + Optional 10s Countdown Clock */
+    .stage-row {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: clamp(10px, 1.6vmin, 18px);
+      min-height: 0;
+    }
+
+    .stage-row.has-timer {
+      grid-template-columns: 1.35fr 0.85fr;
+    }
+
+    @media (max-width: 720px) {
+      .stage-row,
+      .stage-row.has-timer {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* "Now Asking" Interactive Box */
+    .now-asking-wrapper {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 5px;
+      min-height: 0;
+    }
+
+    .now-asking-box {
+      width: 100%;
+      flex: 1;
+      min-height: 92px;
+      background: linear-gradient(145deg, var(--crimson) 0%, #7d0000 100%);
+      border: 2px solid var(--gold);
+      border-radius: 14px;
+      padding: clamp(10px, 1.7vmin, 18px) clamp(14px, 2.2vmin, 22px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-align: left;
+      cursor: pointer;
+      color: var(--white);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 8px 20px rgba(0, 0, 0, 0.55);
+      transition: transform 140ms ease, border-color 150ms ease, filter 150ms ease;
+    }
+
+    .now-asking-box:hover {
+      border-color: var(--gold-bright);
+      filter: brightness(1.06);
+    }
+
+    .now-asking-box:active {
+      transform: scale(0.985);
+    }
+
+    .now-asking-box:focus-visible {
+      outline: 3px solid var(--gold-bright);
+      outline-offset: 2px;
+    }
+
+    .now-asking-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .now-asking-heading {
+      font-size: clamp(0.95rem, 2vw, 1.15rem);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--gold-bright);
+    }
+
+    .cycle-indicator {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--white);
+      background: rgba(9, 9, 9, 0.55);
+      border: 1px solid var(--gold);
+      border-radius: 999px;
+      padding: 2px 9px;
+    }
+
+    .team-active-value {
+      font-size: clamp(1.85rem, 5.2vmin, 3.35rem);
+      font-weight: 700;
+      line-height: 1.05;
+      color: var(--white);
+      margin: 2px 0;
+      letter-spacing: 0.02em;
+    }
+
+    .now-asking-bottom {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: clamp(0.72rem, 1.3vmin, 0.84rem);
+      color: var(--white);
+      opacity: 0.92;
+    }
+
+    .sub-controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 2px;
+      font-size: 0.76rem;
+      color: var(--muted-white);
+    }
+
+    .link-btn {
+      background: none;
+      border: none;
+      padding: 2px 4px;
+      color: var(--gold);
+      font-weight: 700;
+      font-size: 0.76rem;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+
+    .link-btn:hover {
+      color: var(--gold-bright);
+    }
+
+    .link-btn:focus-visible {
+      outline: 2px solid var(--gold-bright);
+      border-radius: 4px;
+    }
+
+    /* Optional 10-Second Countdown Clock */
+    .countdown-panel {
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      background: var(--surface-elevated);
+      border: 2px solid var(--gold);
+      border-radius: 14px;
+      padding: clamp(10px, 1.5vmin, 16px) clamp(12px, 1.8vmin, 18px);
+      gap: clamp(4px, 0.8vmin, 8px);
+      min-height: 0;
+    }
+
+    .countdown-panel.visible {
+      display: flex;
+    }
+
+    .countdown-panel.urgent {
+      border-color: var(--crimson-bright);
+      background: #240505;
+    }
+
+    .countdown-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .countdown-label {
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--gold);
+    }
+
+    .countdown-status-tag {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--bg-black);
+      color: var(--white);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+
+    .countdown-readout {
+      font-size: clamp(1.65rem, 4.2vmin, 2.75rem);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+      line-height: 1.05;
+      color: var(--white);
+      padding: 2px 0;
+    }
+
+    .countdown-panel.urgent .countdown-readout {
+      color: var(--gold-bright);
+    }
+
+    .countdown-progress-track {
+      width: 100%;
+      height: 8px;
+      background: var(--bg-black);
+      border: 1px solid rgba(212, 175, 55, 0.45);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .countdown-progress-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, var(--crimson) 0%, var(--gold) 100%);
+      transition: width 80ms linear;
+    }
+
+    .countdown-controls {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .btn-mini {
+      padding: 7px 8px;
+      font-size: 0.75rem;
+      border-radius: 8px;
+      border-width: 1.5px;
+    }
+
+    /* Three Incorrect Guess Counters Section */
+    .guesses-section {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 0;
+    }
+
+    .section-label {
+      margin: 0 0 clamp(4px, 0.8vmin, 8px) 0;
+      font-size: clamp(0.75rem, 1.35vmin, 0.88rem);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--gold);
+    }
+
+    .counters-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: clamp(10px, 1.5vmin, 16px);
+      flex: 1;
+      min-height: 0;
+    }
+
+    @media (max-width: 720px) {
+      .counters-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .guess-card {
+      background: var(--surface-elevated);
+      border: 2px solid var(--crimson);
+      border-radius: 14px;
+      padding: clamp(8px, 1.2vmin, 14px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      min-height: 0;
+    }
+
+    .section-label {
+      margin: 0 0 10px 0;
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--gold);
+    }
+
+    .counters-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    @media (max-width: 720px) {
+      .counters-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .guess-card {
+      background: var(--surface-elevated);
+      border: 2px solid var(--crimson);
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .guess-card:hover {
+      border-color: var(--gold);
+    }
+
+    .guess-inc-btn {
+      width: 100%;
+      flex: 1;
+      min-height: 76px;
+      background: var(--bg-black);
+      border: 2px solid rgba(212, 175, 55, 0.55);
+      border-radius: 10px;
+      padding: clamp(6px, 1vmin, 10px) 8px;
+      color: var(--white);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      text-align: center;
+      transition: background-color 140ms ease, border-color 140ms ease, transform 110ms ease;
+    }
+
+    .guess-inc-btn:hover {
+      background: rgba(178, 0, 0, 0.26);
+      border-color: var(--gold-bright);
+    }
+
+    .guess-inc-btn:active {
+      transform: scale(0.98);
+      background: rgba(178, 0, 0, 0.42);
+    }
+
+    .guess-inc-btn:focus-visible {
+      outline: 3px solid var(--gold-bright);
+      outline-offset: 2px;
+    }
+
+    .guess-card-title {
+      font-size: clamp(0.76rem, 1.45vmin, 0.98rem);
+      font-weight: 700;
+      line-height: 1.2;
+      color: var(--gold-bright);
+    }
+
+    .guess-count-number {
+      font-size: clamp(1.65rem, 4.2vmin, 2.7rem);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      color: var(--white);
+    }
+
+    .guess-tap-hint {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted-white);
+    }
+
+    .guess-secondary-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .guess-sec-btn {
+      flex: 1;
+      padding: 6px 8px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      border-radius: 8px;
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      background: var(--bg-black);
+      color: var(--white);
+      cursor: pointer;
+      transition: background-color 130ms ease, border-color 130ms ease;
+    }
+
+    .guess-sec-btn:hover {
+      border-color: var(--gold);
+      background: #1f1f1f;
+    }
+
+    .guess-sec-btn:focus-visible {
+      outline: 2px solid var(--gold-bright);
+      outline-offset: 1px;
+    }
+
+    /* Footer Bar */
+    .widget-footer {
+      padding-top: clamp(6px, 0.9vmin, 10px);
+      border-top: 1px solid rgba(212, 175, 55, 0.3);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: clamp(0.68rem, 1.2vmin, 0.78rem);
+      color: var(--muted-white);
+    }
+
+    .live-status {
+      color: var(--white);
+      font-weight: 700;
+    }
+
+    /* Subtle pulse animations */
+    @keyframes pulsePop {
+      0% { transform: scale(0.98); }
+      50% { transform: scale(1.02); }
+      100% { transform: scale(1); }
+    }
+
+    .pop-anim {
+      animation: pulsePop 200ms ease-out;
+    }
+
+    @keyframes numBump {
+      0% { transform: scale(0.92); color: var(--gold-bright); }
+      60% { transform: scale(1.08); color: var(--gold-bright); }
+      100% { transform: scale(1); color: var(--white); }
+    }
+
+    .bump-anim {
+      animation: numBump 190ms ease-out;
+    }
+  </style>
+</head>
+<body>
+  <main class="widget-shell" aria-label="Task 1 Counter Interactive Slide Widget">
+    <!-- 1. Header -->
+    <header class="widget-header">
+      <div class="brand-group">
+        <span class="brand-badge" aria-hidden="true"></span>
+        <h1 class="widget-title">Task 1 Counter</h1>
+      </div>
+
+      <div class="header-actions">
+        <button
+          id="toggle-timer-btn"
+          type="button"
+          class="btn btn-timer-toggle"
+          aria-expanded="false"
+          aria-controls="countdown-panel"
+        >
+          10s Timer
+        </button>
+
+        <button
+          id="reset-all-btn"
+          type="button"
+          class="btn btn-reset-all"
+          title="Reset Now Asking to Team 3, reset 10s timer, and reset all incorrect guesses to 0"
+        >
+          Reset All
+        </button>
+      </div>
+    </header>
+
+    <!-- 2 & 3. "Now Asking" Loop + Optional 10-Second Countdown Clock -->
+    <section id="stage-row" class="stage-row" aria-label="Active team selector and optional countdown timer">
+      <div class="now-asking-wrapper">
+        <button
+          id="now-asking-btn"
+          type="button"
+          class="now-asking-box"
+          aria-live="polite"
+          aria-label="Now Asking: Team 3. Click to cycle to Team 2, Team 1, and back to Team 3."
+        >
+          <div class="now-asking-top">
+            <span class="now-asking-heading">Now Asking</span>
+            <span id="team-loop-badge" class="cycle-indicator">1 / 3</span>
+          </div>
+
+          <div id="now-asking-team" class="team-active-value">Team 3</div>
+
+          <div class="now-asking-bottom">
+            <span>Click box to cycle: Team 3 → Team 2 → Team 1</span>
+            <span id="next-team-label">Next: Team 2</span>
+          </div>
+        </button>
+
+        <div class="sub-controls-row">
+          <button id="prev-team-btn" type="button" class="link-btn">← Previous Team</button>
+          <button id="reset-team-btn" type="button" class="link-btn">Reset to Team 3</button>
+        </div>
+      </div>
+
+      <!-- Optional 10-Second Countdown Clock (hidden until triggered via "10s Timer") -->
+      <aside
+        id="countdown-panel"
+        class="countdown-panel"
+        aria-label="Optional 10 second countdown clock"
+      >
+        <div class="countdown-header">
+          <span class="countdown-label">10s Countdown</span>
+          <span id="timer-state-tag" class="countdown-status-tag">Ready</span>
+        </div>
+
+        <div id="timer-display" class="countdown-readout" aria-live="polite">10.0s</div>
+
+        <div class="countdown-progress-track" aria-hidden="true">
+          <div id="timer-progress" class="countdown-progress-fill"></div>
+        </div>
+
+        <div class="countdown-controls">
+          <button id="timer-start-pause-btn" type="button" class="btn btn-mini">Start</button>
+          <button id="timer-restart-btn" type="button" class="btn btn-mini">10s Go</button>
+          <button id="timer-reset-btn" type="button" class="btn btn-mini">Reset</button>
+        </div>
+      </aside>
+    </section>
+
+    <!-- 4. Three Incorrect Guess Counters -->
+    <section class="guesses-section" aria-label="Team Incorrect Guesses Counters">
+      <h2 class="section-label">Incorrect Guesses</h2>
+
+      <div class="counters-grid">
+        <!-- Team 1 Incorrect Guesses -->
+        <article class="guess-card">
+          <button
+            type="button"
+            class="guess-inc-btn"
+            data-inc-team="0"
+            aria-label="Team 1 Incorrect Guesses: 0. Click to add 1."
+          >
+            <span class="guess-card-title">Team 1 Incorrect Guesses</span>
+            <span class="guess-count-number" data-guess-value="0">0</span>
+            <span class="guess-tap-hint">Click for +1</span>
+          </button>
+
+          <div class="guess-secondary-row">
+            <button
+              type="button"
+              class="guess-sec-btn"
+              data-dec-team="0"
+              aria-label="Decrease Team 1 Incorrect Guesses by 1"
+            >
+              −1
+            </button>
+            <button
+              type="button"
+              class="guess-sec-btn"
+              data-zero-team="0"
+              aria-label="Reset Team 1 Incorrect Guesses to 0"
+            >
+              0
+            </button>
+          </div>
+        </article>
+
+        <!-- Team 2 Incorrect Guesses -->
+        <article class="guess-card">
+          <button
+            type="button"
+            class="guess-inc-btn"
+            data-inc-team="1"
+            aria-label="Team 2 Incorrect Guesses: 0. Click to add 1."
+          >
+            <span class="guess-card-title">Team 2 Incorrect Guesses</span>
+            <span class="guess-count-number" data-guess-value="1">0</span>
+            <span class="guess-tap-hint">Click for +1</span>
+          </button>
+
+          <div class="guess-secondary-row">
+            <button
+              type="button"
+              class="guess-sec-btn"
+              data-dec-team="1"
+              aria-label="Decrease Team 2 Incorrect Guesses by 1"
+            >
+              −1
+            </button>
+            <button
+              type="button"
+              class="guess-sec-btn"
+              data-zero-team="1"
+              aria-label="Reset Team 2 Incorrect Guesses to 0"
+            >
+              0
+            </button>
+          </div>
+        </article>
+
+        <!-- Team 3 Incorrect Guesses -->
+        <article class="guess-card">
+          <button
+            type="button"
+            class="guess-inc-btn"
+            data-inc-team="2"
+            aria-label="Team 3 Incorrect Guesses: 0. Click to add 1."
+          >
+            <span class="guess-card-title">Team 3 Incorrect Guesses</span>
+            <span class="guess-count-number" data-guess-value="2">0</span>
+            <span class="guess-tap-hint">Click for +1</span>
+          </button>
+
+          <div class="guess-secondary-row">
+            <button
+              type="button"
+              class="guess-sec-btn"
+              data-dec-team="2"
+              aria-label="Decrease Team 3 Incorrect Guesses by 1"
+            >
+              −1
+            </button>
+            <button
+              type="button"
+              class="guess-sec-btn"
+              data-zero-team="2"
+              aria-label="Reset Team 3 Incorrect Guesses to 0"
+            >
+              0
+            </button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Status & Keyboard Shortcuts -->
+    <footer class="widget-footer">
+      <div id="live-status" class="live-status" role="status" aria-live="polite">
+        Now Asking: Team 3 | Incorrect Guesses: 0, 0, 0
+      </div>
+      <div>
+        Keys: <strong>T</strong> cycle team • <strong>1/2/3</strong> +1 guess • <strong>R</strong> reset all
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // Infinite cycle order requested: Team 3 -> Team 2 -> Team 1 -> Team 3
+      const ASK_ORDER = ["Team 3", "Team 2", "Team 1"];
+      const GUESS_LABELS = [
+        "Team 1 Incorrect Guesses",
+        "Team 2 Incorrect Guesses",
+        "Team 3 Incorrect Guesses"
+      ];
+      const MAX_GUESSES = 999;
+      const TIMER_DURATION_MS = 10000;
+
+      const state = {
+        askIndex: 0,
+        guesses: [0, 0, 0],
+        timerOpen: false,
+        timerRunning: false,
+        remainingMs: TIMER_DURATION_MS,
+        lastTickTime: null
+      };
+
+      let rafId = null;
+
+      // DOM References
+      const stageRow = document.getElementById("stage-row");
+      const nowAskingBtn = document.getElementById("now-asking-btn");
+      const nowAskingTeamEl = document.getElementById("now-asking-team");
+      const teamLoopBadge = document.getElementById("team-loop-badge");
+      const nextTeamLabel = document.getElementById("next-team-label");
+      const prevTeamBtn = document.getElementById("prev-team-btn");
+      const resetTeamBtn = document.getElementById("reset-team-btn");
+      const resetAllBtn = document.getElementById("reset-all-btn");
+      const liveStatusEl = document.getElementById("live-status");
+
+      // Timer DOM References
+      const toggleTimerBtn = document.getElementById("toggle-timer-btn");
+      const countdownPanel = document.getElementById("countdown-panel");
+      const timerStateTag = document.getElementById("timer-state-tag");
+      const timerDisplay = document.getElementById("timer-display");
+      const timerProgress = document.getElementById("timer-progress");
+      const timerStartPauseBtn = document.getElementById("timer-start-pause-btn");
+      const timerRestartBtn = document.getElementById("timer-restart-btn");
+      const timerResetBtn = document.getElementById("timer-reset-btn");
+
+      // Counter DOM References
+      const guessValueEls = Array.from(document.querySelectorAll("[data-guess-value]"));
+      const guessIncBtns = Array.from(document.querySelectorAll("[data-inc-team]"));
+
+      function replayAnim(el, className) {
+        if (!el) return;
+        el.classList.remove(className);
+        void el.offsetWidth;
+        el.classList.add(className);
+      }
+
+      function setStatus(text) {
+        if (liveStatusEl) {
+          liveStatusEl.textContent = text;
+        }
+      }
+
+      function renderNowAsking() {
+        const currentTeam = ASK_ORDER[state.askIndex];
+        const nextTeam = ASK_ORDER[(state.askIndex + 1) % ASK_ORDER.length];
+
+        nowAskingTeamEl.textContent = currentTeam;
+        teamLoopBadge.textContent = `${state.askIndex + 1} / ${ASK_ORDER.length}`;
+        nextTeamLabel.textContent = `Next: ${nextTeam}`;
+        nowAskingBtn.setAttribute(
+          "aria-label",
+          `Now Asking: ${currentTeam}. Click to cycle to ${nextTeam}.`
+        );
+      }
+
+      function cycleNowAsking(step = 1) {
+        const len = ASK_ORDER.length;
+        state.askIndex = (state.askIndex + step + len) % len;
+        renderNowAsking();
+        replayAnim(nowAskingBtn, "pop-anim");
+        setStatus(`Now Asking: ${ASK_ORDER[state.askIndex]}`);
+      }
+
+      function resetNowAsking() {
+        state.askIndex = 0;
+        renderNowAsking();
+        replayAnim(nowAskingBtn, "pop-anim");
+        setStatus("Now Asking reset to Team 3");
+      }
+
+      function renderGuessCounter(teamIdx) {
+        const val = state.guesses[teamIdx];
+        const numEl = guessValueEls[teamIdx];
+        const incBtn = guessIncBtns[teamIdx];
+
+        if (numEl) {
+          numEl.textContent = String(val);
+        }
+        if (incBtn) {
+          incBtn.setAttribute(
+            "aria-label",
+            `${GUESS_LABELS[teamIdx]}: ${val}. Click to add 1.`
+          );
+        }
+      }
+
+      function updateGuess(teamIdx, delta, resetZero = false) {
+        if (teamIdx < 0 || teamIdx > 2) return;
+
+        if (resetZero) {
+          state.guesses[teamIdx] = 0;
+          setStatus(`${GUESS_LABELS[teamIdx]} reset to 0`);
+        } else {
+          state.guesses[teamIdx] = Math.max(0, Math.min(MAX_GUESSES, state.guesses[teamIdx] + delta));
+          setStatus(`${GUESS_LABELS[teamIdx]}: ${state.guesses[teamIdx]}`);
+        }
+
+        renderGuessCounter(teamIdx);
+        replayAnim(guessValueEls[teamIdx], "bump-anim");
+      }
+
+      // Countdown Clock Logic
+      function stopTimerLoop() {
+        state.timerRunning = false;
+        state.lastTickTime = null;
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      }
+
+      function renderTimer() {
+        const clampedMs = Math.max(0, Math.min(TIMER_DURATION_MS, state.remainingMs));
+        const secondsText = (clampedMs / 1000).toFixed(1) + "s";
+        const pct = (clampedMs / TIMER_DURATION_MS) * 100;
+
+        timerDisplay.textContent = clampedMs === 0 ? "0.0s" : secondsText;
+        timerProgress.style.width = `${pct}%`;
+
+        const isUrgent = clampedMs <= 3000 && (state.timerRunning || clampedMs === 0);
+        countdownPanel.classList.toggle("urgent", isUrgent);
+
+        if (clampedMs === 0 && !state.timerRunning) {
+          timerStateTag.textContent = "Time Up";
+          timerStartPauseBtn.textContent = "Start";
+        } else if (state.timerRunning) {
+          timerStateTag.textContent = "Running";
+          timerStartPauseBtn.textContent = "Pause";
+        } else if (clampedMs < TIMER_DURATION_MS) {
+          timerStateTag.textContent = "Paused";
+          timerStartPauseBtn.textContent = "Resume";
+        } else {
+          timerStateTag.textContent = "Ready";
+          timerStartPauseBtn.textContent = "Start";
+        }
+      }
+
+      function tickTimer(now) {
+        if (!state.timerRunning) return;
+
+        if (state.lastTickTime !== null) {
+          const elapsed = now - state.lastTickTime;
+          state.remainingMs = Math.max(0, state.remainingMs - elapsed);
+        }
+        state.lastTickTime = now;
+
+        renderTimer();
+
+        if (state.remainingMs <= 0) {
+          stopTimerLoop();
+          renderTimer();
+          setStatus("10-second countdown finished");
+          return;
+        }
+
+        rafId = requestAnimationFrame(tickTimer);
+      }
+
+      function startTimer() {
+        if (state.remainingMs <= 0) {
+          state.remainingMs = TIMER_DURATION_MS;
+        }
+        if (state.timerRunning) return;
+        state.timerRunning = true;
+        state.lastTickTime = performance.now();
+        renderTimer();
+        setStatus("10-second countdown started");
+        rafId = requestAnimationFrame(tickTimer);
+      }
+
+      function pauseTimer() {
+        if (!state.timerRunning) return;
+        stopTimerLoop();
+        renderTimer();
+        setStatus(`Countdown paused at ${(state.remainingMs / 1000).toFixed(1)}s`);
+      }
+
+      function toggleStartPauseTimer() {
+        if (state.timerRunning) {
+          pauseTimer();
+        } else {
+          startTimer();
+        }
+      }
+
+      function restartTenSecondTimer() {
+        stopTimerLoop();
+        state.remainingMs = TIMER_DURATION_MS;
+        renderTimer();
+        startTimer();
+      }
+
+      function resetTenSecondTimer() {
+        stopTimerLoop();
+        state.remainingMs = TIMER_DURATION_MS;
+        renderTimer();
+        setStatus("10-second countdown reset to 10.0s");
+      }
+
+      function toggleTimerPanel() {
+        state.timerOpen = !state.timerOpen;
+        countdownPanel.classList.toggle("visible", state.timerOpen);
+        stageRow.classList.toggle("has-timer", state.timerOpen);
+        toggleTimerBtn.classList.toggle("active", state.timerOpen);
+        toggleTimerBtn.setAttribute("aria-expanded", String(state.timerOpen));
+
+        if (!state.timerOpen) {
+          stopTimerLoop();
+          setStatus("10-second timer hidden");
+        } else {
+          setStatus("10-second timer ready — click Start or 10s Go");
+        }
+      }
+
+      function resetAllWidget() {
+        state.askIndex = 0;
+        state.guesses = [0, 0, 0];
+        stopTimerLoop();
+        state.remainingMs = TIMER_DURATION_MS;
+
+        renderNowAsking();
+        renderTimer();
+        [0, 1, 2].forEach((idx) => {
+          renderGuessCounter(idx);
+          replayAnim(guessValueEls[idx], "bump-anim");
+        });
+        replayAnim(nowAskingBtn, "pop-anim");
+        setStatus("All reset — Now Asking: Team 3 | Incorrect Guesses: 0, 0, 0");
+      }
+
+      // Event Bindings
+      nowAskingBtn.addEventListener("click", () => cycleNowAsking(1));
+      prevTeamBtn.addEventListener("click", () => cycleNowAsking(-1));
+      resetTeamBtn.addEventListener("click", resetNowAsking);
+      resetAllBtn.addEventListener("click", resetAllWidget);
+
+      toggleTimerBtn.addEventListener("click", toggleTimerPanel);
+      timerStartPauseBtn.addEventListener("click", toggleStartPauseTimer);
+      timerRestartBtn.addEventListener("click", restartTenSecondTimer);
+      timerResetBtn.addEventListener("click", resetTenSecondTimer);
+
+      document.addEventListener("click", (event) => {
+        const incEl = event.target.closest("[data-inc-team]");
+        if (incEl) {
+          updateGuess(Number(incEl.getAttribute("data-inc-team")), 1, false);
+          return;
+        }
+
+        const decEl = event.target.closest("[data-dec-team]");
+        if (decEl) {
+          updateGuess(Number(decEl.getAttribute("data-dec-team")), -1, false);
+          return;
+        }
+
+        const zeroEl = event.target.closest("[data-zero-team]");
+        if (zeroEl) {
+          updateGuess(Number(zeroEl.getAttribute("data-zero-team")), 0, true);
+        }
+      });
+
+      document.addEventListener("keydown", (event) => {
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
+        const key = event.key.toLowerCase();
+        if (key === "t") {
+          cycleNowAsking(1);
+        } else if (key === "1") {
+          updateGuess(0, 1, false);
+        } else if (key === "2") {
+          updateGuess(1, 1, false);
+        } else if (key === "3") {
+          updateGuess(2, 1, false);
+        } else if (key === "r") {
+          resetAllWidget();
+        }
+      });
+
+      // Initial render
+      renderNowAsking();
+      renderTimer();
+      [0, 1, 2].forEach(renderGuessCounter);
+    })();
+  </script>
+</body>
+</html>
